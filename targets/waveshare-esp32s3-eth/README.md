@@ -53,6 +53,7 @@ application traffic (see v16 notes for why).
 
 | Line | WLED base | Ethernet model | DDP/E1.31/MQTT/web UI over Ethernet? | Status |
 |---|---|---|---|---|
+| v18 (bench testing) | `main` @ 7488add / WLEDpixelBus driver | native lwIP (`ETH_PHY_W5500`) | Yes | Not hardware-tested yet, see v18/notes.md |
 | **v17 (recommended)** | `main` / IDF5 / Core 3.3.8 | native lwIP (`ETH_PHY_W5500`) | Yes | Hardware-validated on two boards |
 | v16 | 16.0.1 | W5500 hardware-socket offload | No — Ethernet only carries link-up/DHCP | Hardware-validated |
 | v15 | 0.15.x | (preserved/frozen) | — | Preserved, not actively developed |
