@@ -14,7 +14,7 @@ index 57abc970..9ba9edca 100644
  void fillMAC2Str(char *str, const uint8_t *mac);
  void fillStr2MAC(uint8_t *mac, const char *str);
 diff --git a/wled00/network.cpp b/wled00/network.cpp
-index 98e8b2d0..08a2db11 100644
+index fb7d2a3b..6f6d1880 100644
 --- a/wled00/network.cpp
 +++ b/wled00/network.cpp
 @@ -265,6 +265,190 @@ static bool w5500Pending = false;   // pins reserved, ETH.begin() still to run

@@ -155,7 +155,7 @@ index a1aa32c6..cfc9df8a 100644
  
  static void setPaletteColors(JsonArray json, CRGBPalette16 palette)
 diff --git a/wled00/network.cpp b/wled00/network.cpp
-index 9f26ab82..98e8b2d0 100644
+index 9f26ab82..fb7d2a3b 100644
 --- a/wled00/network.cpp
 +++ b/wled00/network.cpp
 @@ -196,11 +196,55 @@ const ethernet_settings ethernetBoards[] = {
@@ -337,7 +337,7 @@ index 9f26ab82..98e8b2d0 100644
 +  // a null pointer constant and selects IPAddress::operator==(const uint8_t*), which memcmps
 +  // against NULL. That is a hard LoadProhibited fault (memcmp(dest=0, src, 4)) the moment this
 +  // line is reached, regardless of whether ETH.config() is ever called.
-+  if ((uint32_t)multiWiFi[0].staticIP != 0u && (uint32_t)multiWiFi[0].staticGW != 0u) {
++  if (!multiWiFi.empty() && (uint32_t)multiWiFi[0].staticIP != 0u && (uint32_t)multiWiFi[0].staticGW != 0u) {
 +    ETH.config(multiWiFi[0].staticIP, multiWiFi[0].staticGW, multiWiFi[0].staticSN, dnsAddress);
 +  }
 +  DEBUG_PRINTLN(F("initW5500: *** W5500 Ethernet started ***"));
