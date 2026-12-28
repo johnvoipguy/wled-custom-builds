@@ -111,3 +111,11 @@ Same list every round, all items, in order. Record build name + result per item.
   (13 ms gate, ~76 fps max). Boards with a saved 42 (e.g. upgraded from v17) need it set to 75 by hand.
   80+ shows WLED's "High FPS Mode is experimental" warning. Without PUSH the 16 ms gate stays.
 - **Network**: 8 x 540 RGB at 60fps is ~6.3 Mbit/s of DDP (estimate); bench item 6b covers it.
+
+## rev 4 (2026-12-28): backbone_monitor usermod
+
+`usermods/backbone_monitor/` (see its readme). Onboard ADS1115 (Vin, 5V) + MCP23008 (8 fuse
+inputs) on SDA 48 / SCL 47 via `Wire1`. Addresses, dividers and fuse mapping are from the Node
+Backbone V1b schematic rev 5 (2026-08-20, Drive copy). That schematic uses GPIO21 for channel 1
+(no GPIO0), i.e. the production layout, not the GPIO0 test boards. The bus has no external
+pull-ups, so it runs at 100 kHz on the S3's internal pull-ups.
