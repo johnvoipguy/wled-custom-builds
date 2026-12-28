@@ -54,6 +54,10 @@ that code. v17's bounded `removeAll()` wait is kept.
   RGB color order (upstream GRB). Factory-default outputs: `-D DEFAULT_LED_COLOR_ORDER=COL_ORDER_RGB`
   in the env. Saved configs keep their order: page load (`xml.cpp`) and backup import
   (`l.ins` -> `v.order`) both set the value explicitly; nothing reads the select's first option.
+- `0008-default-target-fps.patch` - new (rev 3). `WLED_DEFAULT_TARGET_FPS` (default `WLED_FPS` = 42,
+  upstream behavior) for configs with no saved "fps" (fresh boards, and `cfg.cpp` runs with an empty
+  doc when cfg.json is missing). This build sets 75. `WLED_FPS` itself is untouched because it also
+  sets `FRAMETIME_FIXED` (effect timing) and the startup values in `FX.h`. Saved configs keep theirs.
 
 ## Build changes vs v17
 
@@ -86,8 +90,8 @@ Same list every round, all items, in order. Record build name + result per item.
    right length. Swap which type is on output 1 once: no change.
 6. **40fps glitch test**: same mixed setup, 40fps, busy sequence, 10 min. No wrong pixels, no
    flicker at the ends of the shorter strings.
-6b. **60fps run**: WLED Settings > LEDs > "Target refresh rate" = 0 (unlimited) or 120 first (see
-   "60fps" below). All 8 outputs on LCD, longest output <= 540 RGB or 400 RGBW px. 60fps sequence
+6b. **60fps run**: check WLED Settings > LEDs > "Target refresh rate" is 75 (fresh board) or set it
+   to 75 (board with a saved 42, see "60fps" below). All 8 outputs on LCD, longest output <= 540 RGB or 400 RGBW px. 60fps sequence
    from xLights/FPP over DDP, 10 min. Info page "Average FPS" ~60, no glitches.
 7. **Soak**: full show at 40fps, overnight. No glitches, no reboots (check uptime).
 8. **OTA**: OTA the same build again over Ethernet; comes back up with config intact.
@@ -103,6 +107,7 @@ Same list every round, all items, in order. Record build name + result per item.
 - **WLED's DDP gate** (`udp.cpp` `handleNotifications()`): a frame is shown no sooner than
   `min(frame time, 16 ms)` after the last show when the DDP frame ended with PUSH (xLights/FPP set
   it), else a fixed 16 ms. At the default 42 fps setting that's 16 ms = 62.5 fps max, only 0.67 ms
-  above a 60fps source, so jitter makes it hold a frame and drop the next. Set "Target refresh rate"
-  to 0 (unlimited, 2 ms gate on S3) or 120 (8 ms). Without PUSH the 16 ms gate stays.
+  above a 60fps source, so jitter makes it hold a frame and drop the next. This build defaults to 75
+  (13 ms gate, ~76 fps max). Boards with a saved 42 (e.g. upgraded from v17) need it set to 75 by hand.
+  80+ shows WLED's "High FPS Mode is experimental" warning. Without PUSH the 16 ms gate stays.
 - **Network**: 8 x 540 RGB at 60fps is ~6.3 Mbit/s of DDP (estimate); bench item 6b covers it.
