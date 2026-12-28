@@ -40,11 +40,26 @@ that code. v17's bounded `removeAll()` wait is kept.
 `WLED_DEFAULT_BUS_DRIVER=1`, usermod `audioreactive` -> `audioreactive_v1` (upstream rename).
 `WLED_WATCHDOG_TIMEOUT=0` stays, same as upstream's own S3 envs.
 
+## Builds
+
+- `waveshare_esp32s3_eth_v5` - release build.
+- `waveshare_esp32s3_eth_v5_debug` - debug twin: same code, `WLED_DEBUG` on, LTO off. Flash this
+  one if the release build won't boot, and send the serial log; keep the matching `.elf` to decode.
+- `flash_mode=qio` / `custom_merge_flash_mode=dio` are inherited from v17 unchanged. That split is
+  what stops this board boot-looping in ROM; do not "simplify" it.
+
 ## Bench checklist
 
-1. OTA from v17 over Ethernet: Ethernet comes back, LED outputs and drivers unchanged.
-2. Bullet bulbs (RGB) on an RMT output at 40fps, network busy: no wrong pixels (v17 glitched here).
-3. RGBW seeds on RMT + RGB on parallel at 40fps: both clean.
-4. All 8 outputs, mixed types, 40fps, overnight: no glitches, no reboots.
-5. W5500 at 40 MHz: link stable, DDP fps from xLights/FPP matches the sequence.
-6. Fresh board (erase + full.bin): defaults come up on parallel.
+Same list every round, all items, in order. Record build name + result per item.
+
+1. **Boot**: flash `.full.bin` (or OTA from v17). Boots, no reboot loop, no brownout for 5 min.
+2. **Ethernet**: link up, DHCP/static IP as before (OTA from v17 must keep Ethernet: eth type
+   16 -> 18 migration). Web UI loads over Ethernet.
+3. **LED settings save**: change one output and save; page comes back with the change, no hang.
+   Check the Driver column (Advanced) shows what you expect.
+4. **DDP**: xLights/FPP to the board's Ethernet IP; WLED info shows realtime, fps matches.
+5. **All 8 outputs**: each lights with the right prop, right colors, right length.
+6. **40fps glitch test**: bullet bulbs (RGB) on an RMT output + RGBW seeds, 40fps, busy sequence,
+   10 min. No wrong pixels (v17 glitched here).
+7. **Soak**: full show at 40fps, overnight. No glitches, no reboots (check uptime).
+8. **OTA**: OTA the same build again over Ethernet; comes back up with config intact.
