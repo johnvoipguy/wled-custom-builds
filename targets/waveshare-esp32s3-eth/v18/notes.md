@@ -50,6 +50,10 @@ that code. v17's bounded `removeAll()` wait is kept.
   Now `doInitBusses` is cleared only after the rebuild, and the LED page (and a JSON cfg post)
   leaves `busConfigs` alone while it is set. Not fixed (upstream, rare): a JSON cfg post sets
   `doInitBusses` inside its bus loop, so `loop()` could start before that post finishes.
+- `0007-ui-new-outputs-default-rgb.patch` - new (rev 3). Outputs added on the LED page start on
+  RGB color order (upstream GRB). Factory-default outputs: `-D DEFAULT_LED_COLOR_ORDER=COL_ORDER_RGB`
+  in the env. Saved configs keep their order: page load (`xml.cpp`) and backup import
+  (`l.ins` -> `v.order`) both set the value explicitly; nothing reads the select's first option.
 
 ## Build changes vs v17
 
