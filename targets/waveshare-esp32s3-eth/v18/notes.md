@@ -43,6 +43,13 @@ that code. v17's bounded `removeAll()` wait is kept.
   types 22 + 30 together. Encoding is per output (own byte count), so RGB and RGBW lengths can differ.
 - `0005-ui-new-outputs-default-i2s.patch` - new (rev 2). Outputs added on the LED page start on
   I2S (LCD). When all 8 parallel slots are used the page's own logic falls back to RMT.
+- `0006-led-save-while-rebuilding.patch` - new (rev 2). Double-Save fix. `set.cpp` appended a
+  full set of outputs to `busConfigs` on every Save and never cleared it; only `finalizeInit()`
+  does. `loop()` cleared `doInitBusses` at the START of the rebuild, so a 2nd Save during the
+  rebuild appended a 2nd set (duplicated ports) while `finalizeInit()` was reading the vector.
+  Now `doInitBusses` is cleared only after the rebuild, and the LED page (and a JSON cfg post)
+  leaves `busConfigs` alone while it is set. Not fixed (upstream, rare): a JSON cfg post sets
+  `doInitBusses` inside its bus loop, so `loop()` could start before that post finishes.
 
 ## Build changes vs v17
 
@@ -67,7 +74,8 @@ Same list every round, all items, in order. Record build name + result per item.
 2. **Ethernet**: link up, DHCP/static IP as before (OTA from v17 must keep Ethernet: eth type
    16 -> 18 migration). Web UI loads over Ethernet.
 3. **LED settings save**: change one output and save; page comes back with the change, no hang.
-   Check the Driver column (Advanced) shows what you expect.
+   Check the Driver column (Advanced) shows what you expect. Then press Save 3-4 times fast:
+   output count and settings unchanged, and still unchanged after a reboot.
 4. **DDP**: xLights/FPP to the board's Ethernet IP; WLED info shows realtime, fps matches.
 5. **All 8 outputs on I2S, mixed**: RGB bullets and RGBW seeds together on parallel (Driver = LCD
    on every output). Each lights with the right prop, right colors (white channel on the seeds),
