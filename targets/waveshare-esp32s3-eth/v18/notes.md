@@ -119,3 +119,12 @@ inputs) on SDA 48 / SCL 47 via `Wire1`. Addresses, dividers and fuse mapping are
 Backbone V1b schematic rev 5 (2026-08-20, Drive copy). That schematic uses GPIO21 for channel 1
 (no GPIO0), i.e. the production layout, not the GPIO0 test boards. The bus has no external
 pull-ups, so it runs at 100 kHz on the S3's internal pull-ups.
+
+## rev 4 (2026-12-28): V1b env
+
+`waveshare_esp32s3_eth_v5_v1b`: Node Backbone V1b (the fabbed GPIO21 board, John confirmed
+2026-12-28). `DATA_PINS=21,17,16,18,15,3,2,1`, release name `NODE-BACKBONE-V1B`. Everything else
+is the base env. The base env stays `17,16,18,15,3,2,1,0` for the older GPIO0 boards. The two have
+different release names, so WLED's OTA check blocks flashing one onto the other unless "skip
+validation" is ticked. GPIO21 also drives the module's onboard WS2812 (shows ch1 data). WLED main's
+S3 pin check allows GPIO21; nothing in this target reserves it.
