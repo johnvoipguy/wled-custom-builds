@@ -1,4 +1,5 @@
-// backbone_monitor.cpp - rev 2, 2026-12-28 18:55 PT
+// backbone_monitor.cpp - rev 3, 2026-12-28 19:30 PT
+// rev 3: Board Status ports + info as a vertical list (label left, status right), WLED style.
 // rev 2: Board Status page (/board + /board.json), Info volts with 2 decimals + link to the page.
 // NODE Backbone onboard monitor: ADS1115 (Vin, 5V) + MCP23008 (8 channel fuse status) on the
 // board's own I2C bus (SDA 48 / SCL 47). Uses Wire1 so WLED's global I2C (Wire) stays free for
@@ -28,14 +29,18 @@ h2{margin:4px 0 12px}.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px
 .box{background:#222;border-radius:8px;padding:10px;flex:1 1 140px;text-align:center}
 .lbl{font-size:13px;color:#aaa}.val{font-size:22px;font-weight:bold;margin-top:4px}
 .good{color:#3c3}.bad{color:#f44}.na{color:#888}a{color:#8cf}
-#ports .box{flex:1 1 calc(25% - 8px);min-width:110px}</style></head><body>
+.list{background:#222;border-radius:8px;padding:4px 12px;margin-bottom:12px}
+.li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #333;font-size:16px}
+.li:last-child{border-bottom:0}.li b{font-weight:bold;white-space:nowrap}</style></head><body>
 <h2>Board Status</h2>
 <div class="row"><div class="box"><div class="lbl">Vin</div><div class="val" id="vin">-</div></div>
 <div class="box"><div class="lbl">5V rail</div><div class="val" id="v5">-</div></div></div>
-<div class="row" id="ports"></div>
-<div class="row"><div class="box" style="text-align:left;font-size:14px;line-height:1.6" id="info">-</div></div>
+<div class="list" id="ports"></div>
+<div class="list" id="info"></div>
 <a href="/">Back to WLED</a>
 <script>
+function row(k,v,c){var e=document.createElement('div');e.className='li';var a=document.createElement('span');a.textContent=k;
+var b=document.createElement('b');b.textContent=v;if(c)b.className=c;e.appendChild(a);e.appendChild(b);return e;}
 function txt(id,t,c){var e=document.getElementById(id);e.textContent=t;if(c)e.className='val '+c;}
 function load(){fetch('/board.json').then(function(r){return r.json();}).then(function(d){
 if(d.ads){txt('vin',d.vin.toFixed(2)+' V',d.vin>=d.vinMin?'good':'bad');txt('v5',d.v5.toFixed(2)+' V',(d.v5>4.75&&d.v5<5.25)?'good':'bad');}
@@ -43,13 +48,11 @@ else{txt('vin','n/a','na');txt('v5','n/a','na');}
 var p=document.getElementById('ports');p.textContent='';
 for(var i=0;i<d.fuse.length;i++){var s=d.fuse[i],t='Unknown',c='na';
 if(s=='ok'){t='Good';c='good';}else if(s=='blown'){t='Blown';c='bad';}else if(s=='nopower'){t='No power';c='na';}
-var b=document.createElement('div');b.className='box';
-var l=document.createElement('div');l.className='lbl';l.textContent='Port '+(i+1)+(d.gpio[i]>=0?' (GPIO'+d.gpio[i]+')':'');
-var v=document.createElement('div');v.className='val '+c;v.textContent=t;b.appendChild(l);b.appendChild(v);p.appendChild(b);}
+p.appendChild(row('Port '+(i+1)+(d.gpio[i]>=0?' (GPIO'+d.gpio[i]+')':''),t,c));}
 var u=d.uptime,h=Math.floor(u/3600),m=Math.floor(u%3600/60);
 var inf=document.getElementById('info');inf.textContent='';
 [['Firmware',d.ver+' ('+d.rel+')'],['Uptime',h+' h '+m+' min'],['CPU temp',d.temp.toFixed(1)+' \u00b0C'],['Network',d.net+' '+d.ip]].forEach(function(r){
-var e=document.createElement('div');e.textContent=r[0]+': '+r[1];inf.appendChild(e);});
+inf.appendChild(row(r[0],r[1],''));});
 }).catch(function(){});}
 load();setInterval(load,2000);
 </script></body></html>)html";
