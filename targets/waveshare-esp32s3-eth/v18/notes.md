@@ -69,6 +69,7 @@ that code. v17's bounded `removeAll()` wait is kept.
 
 - `waveshare_esp32s3_eth_v5` - release build.
 - `waveshare_esp32s3_eth_v5_apbridge` - AP-bridge variant (separate firmware).
+- `waveshare_esp32s3_eth_v5_v1b_dmx` - V1b + DMX output (rev 5), see 0011.
 - `waveshare_esp32s3_eth_v5_debug` - debug twin: same code, `WLED_DEBUG` on, LTO off. Flash this
   one if the release build won't boot, and send the serial log; keep the matching `.elf` to decode.
 - `flash_mode=qio` / `custom_merge_flash_mode=dio` are inherited from v17 unchanged. That split is
@@ -135,3 +136,10 @@ S3 pin check allows GPIO21; nothing in this target reserves it.
   "Fuse status: Good / Blown (Port N)" for the board port whose GPIO matches the output's GPIO
   (follows GPIO edits; polls `/board.json` every 5 s). Nothing shown for other GPIOs, non-digital
   types, or builds without the usermod.
+- `0011-dmx-output-pins.patch` - new (rev 5, 2026-12-29). WLED's DMX output (SparkFunDMX) hardcodes
+  TX = GPIO2 and no enable pin. Now `DMX_OUTPUT_TX_PIN` / `DMX_OUTPUT_EN_PIN` build flags (defaults 2 / -1
+  = upstream), used by `SparkFunDMX.cpp` and the pin reservation in `wled.cpp`. Only builds with
+  `WLED_ENABLE_DMX` see it. Env `waveshare_esp32s3_eth_v5_v1b_dmx` = V1b + DMX out on TX 45 / EN 46.
+  Upstream behaviour kept: output runs every loop pass and blocks ~23 ms (break + 513 bytes at 250k),
+  so LED frame rate tops out near 40 fps in that bin. DMX input + RDM responder (esp_dmx) is in every
+  v18 build; set RX 42 / TX 45 / EN 46 on the Sync page of the plain V1b bin to test it.
