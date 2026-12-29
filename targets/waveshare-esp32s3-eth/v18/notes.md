@@ -131,3 +131,7 @@ S3 pin check allows GPIO21; nothing in this target reserves it.
 - `0009-settings-board-status-button.patch` - new (rev 4). Config menu "Board Status" button under
   LED & Hardware, opens the backbone_monitor page `/board`. Hidden unless `/board.json` answers, so
   a build without the usermod shows nothing.
+- `0010-leds-fuse-status.patch` - new (rev 4). LED & Hardware page: under each digital output's type,
+  "Fuse status: Good / Blown (Port N)" for the board port whose GPIO matches the output's GPIO
+  (follows GPIO edits; polls `/board.json` every 5 s). Nothing shown for other GPIOs, non-digital
+  types, or builds without the usermod.

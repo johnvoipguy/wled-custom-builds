@@ -20,6 +20,8 @@ Shows:
   LED & Hardware, patch 0009; it only shows when `/board.json` answers).
 - Info page: Vin, 5V rail (2 decimals), Fuses (`All good`, `Blown: port 3, 7`, or
   `no pixel power`), Board status link.
+- LED & Hardware page (patch 0010): `Fuse status: Good / Blown (Port N)` under each output on a
+  board port GPIO.
 - `/json/info` -> `backbone`: `vin`, `v5`, `fuse[8]` (`ok` / `blown` / `nopower`), `ads`, `mcp`.
 - MQTT: `<topic>/backbone/vin`, `/v5` every `mqttSec`; `/backbone/fuse1..8` (retained) every
   `mqttSec` and at once when a fuse changes.
