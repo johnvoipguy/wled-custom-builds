@@ -1,4 +1,7 @@
-// backbone_monitor.cpp - rev 3, 2026-12-28 19:30 PT
+// backbone_monitor.cpp - rev 4, 2026-12-28 19:45 PT
+// rev 4: Board Status styled like WLED's Config menu (520px centered column, #333 pill rows, 9vh
+//        height): one row per port, label left, Good/Blown right; firmware/uptime/temp/network
+//        rows smaller and quieter in a #222 box (WLED .sec look).
 // rev 3: Board Status ports + info as a vertical list (label left, status right), WLED style.
 // rev 2: Board Status page (/board + /board.json), Info volts with 2 decimals + link to the page.
 // NODE Backbone onboard monitor: ADS1115 (Vin, 5V) + MCP23008 (8 channel fuse status) on the
@@ -24,31 +27,32 @@
 // rev 2: Board Status page, polls /board.json every 2 s
 static const char BBMON_PAGE[] PROGMEM = R"html(<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Board Status</title>
-<style>body{font-family:Verdana,sans-serif;background:#111;color:#eee;margin:0;padding:12px}
-h2{margin:4px 0 12px}.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.box{background:#222;border-radius:8px;padding:10px;flex:1 1 140px;text-align:center}
-.lbl{font-size:13px;color:#aaa}.val{font-size:22px;font-weight:bold;margin-top:4px}
-.good{color:#3c3}.bad{color:#f44}.na{color:#888}a{color:#8cf}
-.list{background:#222;border-radius:8px;padding:4px 12px;margin-bottom:12px}
-.li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #333;font-size:16px}
-.li:last-child{border-bottom:0}.li b{font-weight:bold;white-space:nowrap}</style></head><body>
+<style>html{--h:9vh;background:#111}
+body{font-family:Verdana,sans-serif;background:#111;color:#fff;margin:0 auto;max-width:520px;text-align:center;padding-bottom:2vh}
+h2{margin:2vh 0 0;font-size:clamp(1.2rem,6vw,2rem);font-weight:normal}
+.pill{display:flex;justify-content:space-between;align-items:center;gap:12px;box-sizing:border-box;background:#333;
+border-radius:var(--h);min-height:var(--h);width:calc(100% - 40px);margin:2vh auto 0;padding:0 6%;font-size:clamp(1rem,5vw,1.6rem)}
+.pill b{white-space:nowrap}.duo{display:flex;gap:2vh;width:calc(100% - 40px);margin:0 auto}.duo .pill{width:auto;flex:1;padding:0 5%}
+.good{color:#3c3}.bad{color:#f44}.na{color:#888}
+.sec{background:#222;border-radius:20px;width:calc(100% - 40px);box-sizing:border-box;margin:2vh auto 0;padding:8px 20px}
+.li{display:flex;justify-content:space-between;gap:12px;font-size:14px;line-height:200%;color:#aaa}.li b{color:#ddd;font-weight:normal;text-align:right}
+a.pill{justify-content:center;color:#fff;text-decoration:none}</style></head><body>
 <h2>Board Status</h2>
-<div class="row"><div class="box"><div class="lbl">Vin</div><div class="val" id="vin">-</div></div>
-<div class="box"><div class="lbl">5V rail</div><div class="val" id="v5">-</div></div></div>
-<div class="list" id="ports"></div>
-<div class="list" id="info"></div>
-<a href="/">Back to WLED</a>
+<div class="duo"><div class="pill"><span>Vin</span><b id="vin">-</b></div><div class="pill"><span>5V</span><b id="v5">-</b></div></div>
+<div id="ports"></div>
+<div class="sec" id="info"></div>
+<a class="pill" href="/settings">Back</a>
 <script>
-function row(k,v,c){var e=document.createElement('div');e.className='li';var a=document.createElement('span');a.textContent=k;
+function row(k,v,c,cl){var e=document.createElement('div');e.className=cl||'li';var a=document.createElement('span');a.textContent=k;
 var b=document.createElement('b');b.textContent=v;if(c)b.className=c;e.appendChild(a);e.appendChild(b);return e;}
-function txt(id,t,c){var e=document.getElementById(id);e.textContent=t;if(c)e.className='val '+c;}
+function txt(id,t,c){var e=document.getElementById(id);e.textContent=t;e.className=c||'';}
 function load(){fetch('/board.json').then(function(r){return r.json();}).then(function(d){
 if(d.ads){txt('vin',d.vin.toFixed(2)+' V',d.vin>=d.vinMin?'good':'bad');txt('v5',d.v5.toFixed(2)+' V',(d.v5>4.75&&d.v5<5.25)?'good':'bad');}
 else{txt('vin','n/a','na');txt('v5','n/a','na');}
 var p=document.getElementById('ports');p.textContent='';
 for(var i=0;i<d.fuse.length;i++){var s=d.fuse[i],t='Unknown',c='na';
 if(s=='ok'){t='Good';c='good';}else if(s=='blown'){t='Blown';c='bad';}else if(s=='nopower'){t='No power';c='na';}
-p.appendChild(row('Port '+(i+1)+(d.gpio[i]>=0?' (GPIO'+d.gpio[i]+')':''),t,c));}
+p.appendChild(row('Port '+(i+1)+(d.gpio[i]>=0?' (GPIO'+d.gpio[i]+')':''),t,c,'pill'));}
 var u=d.uptime,h=Math.floor(u/3600),m=Math.floor(u%3600/60);
 var inf=document.getElementById('info');inf.textContent='';
 [['Firmware',d.ver+' ('+d.rel+')'],['Uptime',h+' h '+m+' min'],['CPU temp',d.temp.toFixed(1)+' \u00b0C'],['Network',d.net+' '+d.ip]].forEach(function(r){
