@@ -69,7 +69,8 @@ that code. v17's bounded `removeAll()` wait is kept.
 
 - `waveshare_esp32s3_eth_v5` - release build.
 - `waveshare_esp32s3_eth_v5_apbridge` - AP-bridge variant (separate firmware).
-- `waveshare_esp32s3_eth_v5_v1b_dmx` - V1b + DMX output (rev 5), see 0011.
+- `waveshare_esp32s3_eth_v5_v1b_dmx` - V1b + DMX output, stock blocking send (release name NODE-BACKBONE-V1B-DMX-STOCK), see 0011.
+- `waveshare_esp32s3_eth_v5_v1b_dmx_bg` - same + background DMX send (NODE-BACKBONE-V1B-DMX-BG), see 0012.
 - `waveshare_esp32s3_eth_v5_debug` - debug twin: same code, `WLED_DEBUG` on, LTO off. Flash this
   one if the release build won't boot, and send the serial log; keep the matching `.elf` to decode.
 - `flash_mode=qio` / `custom_merge_flash_mode=dio` are inherited from v17 unchanged. That split is
@@ -143,3 +144,8 @@ S3 pin check allows GPIO21; nothing in this target reserves it.
   Upstream behaviour kept: output runs every loop pass and blocks ~23 ms (break + 513 bytes at 250k),
   so LED frame rate tops out near 40 fps in that bin. DMX input + RDM responder (esp_dmx) is in every
   v18 build; set RX 42 / TX 45 / EN 46 on the Sync page of the plain V1b bin to test it.
+- `0012-dmx-output-background-task.patch` - new (rev 6, 2026-12-29). `DMX_OUTPUT_BACKGROUND`: a core-0
+  task (prio 1) sends DMX frames back to back; `SparkFunDMX::update()` returns at once, so neither the
+  main loop (`handleDMXOutput()`) nor the E1.31/Art-Net proxy path in `e131.cpp` (network task) waits
+  ~23 ms on the UART. Frame send code unchanged, moved to `sendFrame()`. `handleDMXOutput()` refills
+  at most every 20 ms. Only env `..._v1b_dmx_bg` sets it.
