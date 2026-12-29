@@ -1,4 +1,5 @@
-// backbone_monitor.cpp - rev 1, 2026-12-28 15:55 PT
+// backbone_monitor.cpp - rev 2, 2026-12-28 18:55 PT
+// rev 2: Board Status page (/board + /board.json), Info volts with 2 decimals + link to the page.
 // NODE Backbone onboard monitor: ADS1115 (Vin, 5V) + MCP23008 (8 channel fuse status) on the
 // board's own I2C bus (SDA 48 / SCL 47). Uses Wire1 so WLED's global I2C (Wire) stays free for
 // the STEMMA QT port (SDA 39 / SCL 38).
@@ -18,6 +19,40 @@
 
 #include "wled.h"
 #include <Wire.h>
+
+// rev 2: Board Status page, polls /board.json every 2 s
+static const char BBMON_PAGE[] PROGMEM = R"html(<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Board Status</title>
+<style>body{font-family:Verdana,sans-serif;background:#111;color:#eee;margin:0;padding:12px}
+h2{margin:4px 0 12px}.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.box{background:#222;border-radius:8px;padding:10px;flex:1 1 140px;text-align:center}
+.lbl{font-size:13px;color:#aaa}.val{font-size:22px;font-weight:bold;margin-top:4px}
+.good{color:#3c3}.bad{color:#f44}.na{color:#888}a{color:#8cf}
+#ports .box{flex:1 1 calc(25% - 8px);min-width:110px}</style></head><body>
+<h2>Board Status</h2>
+<div class="row"><div class="box"><div class="lbl">Vin</div><div class="val" id="vin">-</div></div>
+<div class="box"><div class="lbl">5V rail</div><div class="val" id="v5">-</div></div></div>
+<div class="row" id="ports"></div>
+<div class="row"><div class="box" style="text-align:left;font-size:14px;line-height:1.6" id="info">-</div></div>
+<a href="/">Back to WLED</a>
+<script>
+function txt(id,t,c){var e=document.getElementById(id);e.textContent=t;if(c)e.className='val '+c;}
+function load(){fetch('/board.json').then(function(r){return r.json();}).then(function(d){
+if(d.ads){txt('vin',d.vin.toFixed(2)+' V',d.vin>=d.vinMin?'good':'bad');txt('v5',d.v5.toFixed(2)+' V',(d.v5>4.75&&d.v5<5.25)?'good':'bad');}
+else{txt('vin','n/a','na');txt('v5','n/a','na');}
+var p=document.getElementById('ports');p.textContent='';
+for(var i=0;i<d.fuse.length;i++){var s=d.fuse[i],t='Unknown',c='na';
+if(s=='ok'){t='Good';c='good';}else if(s=='blown'){t='Blown';c='bad';}else if(s=='nopower'){t='No power';c='na';}
+var b=document.createElement('div');b.className='box';
+var l=document.createElement('div');l.className='lbl';l.textContent='Port '+(i+1)+(d.gpio[i]>=0?' (GPIO'+d.gpio[i]+')':'');
+var v=document.createElement('div');v.className='val '+c;v.textContent=t;b.appendChild(l);b.appendChild(v);p.appendChild(b);}
+var u=d.uptime,h=Math.floor(u/3600),m=Math.floor(u%3600/60);
+var inf=document.getElementById('info');inf.textContent='';
+[['Firmware',d.ver+' ('+d.rel+')'],['Uptime',h+' h '+m+' min'],['CPU temp',d.temp.toFixed(1)+' \u00b0C'],['Network',d.net+' '+d.ip]].forEach(function(r){
+var e=document.createElement('div');e.textContent=r[0]+': '+r[1];inf.appendChild(e);});
+}).catch(function(){});}
+load();setInterval(load,2000);
+</script></body></html>)html";
 
 #ifndef BBMON_SDA
   #define BBMON_SDA 48
@@ -64,6 +99,8 @@ class BackboneMonitor : public Usermod {
     float    vin = 0.0f, v5 = 0.0f;
     uint8_t  fuseRaw = 0xFF;
     uint8_t  fuse[NUM_FUSES];
+    float    cpuTemp = 0.0f;   // rev 2: cached, read with the other values
+    bool     webDone = false;  // rev 2: /board handlers registered
 
     static const char _name[];
 
@@ -171,6 +208,46 @@ class BackboneMonitor : public Usermod {
     }
 #endif
 
+    // rev 2: data for the Board Status page
+    void buildBoardJson(JsonObject o) {
+#ifdef DATA_PINS
+      static const int8_t gpio[NUM_FUSES] = { DATA_PINS };
+#else
+      static const int8_t gpio[NUM_FUSES] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+#endif
+      o[F("ads")] = adsFound;
+      o[F("mcp")] = mcpFound;
+      o[F("vin")] = roundf(vin * 100.0f) / 100.0f;
+      o[F("v5")]  = roundf(v5 * 100.0f) / 100.0f;
+      o[F("vinMin")] = vinMin;
+      JsonArray f = o.createNestedArray(F("fuse"));
+      JsonArray g = o.createNestedArray(F("gpio"));
+      for (uint8_t i = 0; i < NUM_FUSES; i++) { f.add(fuseText(fuse[i])); g.add(gpio[i]); }
+      o[F("ver")]    = versionString;
+      o[F("rel")]    = releaseString;
+      o[F("uptime")] = millis() / 1000;
+      o[F("temp")]   = roundf(cpuTemp * 10.0f) / 10.0f;
+      o[F("net")]    = WLEDNetwork.isEthernet() ? F("Ethernet") : F("WiFi");
+      o[F("ip")]     = WLEDNetwork.localIP().toString();
+    }
+
+    // rev 2: /board (page) and /board.json. Registered once, before WLED's own handlers.
+    void initWeb() {
+      if (webDone) return;
+      webDone = true;
+      server.on("/board", HTTP_GET, [](AsyncWebServerRequest *request) {
+        request->send(200, F("text/html"), String(FPSTR(BBMON_PAGE)));
+      });
+      server.on("/board.json", HTTP_GET, [this](AsyncWebServerRequest *request) {
+        StaticJsonDocument<768> doc;
+        JsonObject o = doc.to<JsonObject>();
+        buildBoardJson(o);
+        String out;
+        serializeJson(doc, out);
+        request->send(200, F("application/json"), out);
+      });
+    }
+
     void startBus() {
       busOk = false;
       if (!enabled || sdaPin < 0 || sclPin < 0) return;
@@ -200,6 +277,7 @@ class BackboneMonitor : public Usermod {
     BackboneMonitor() { for (uint8_t i = 0; i < NUM_FUSES; i++) fuse[i] = FuseUnknown; }
 
     void setup() override {
+      initWeb(); // rev 2
       startBus();
       initDone = true;
     }
@@ -218,6 +296,7 @@ class BackboneMonitor : public Usermod {
         case StepIdle:
           if (now - lastRead < (uint32_t)readSec * 1000) break;
           lastRead = now;
+          cpuTemp = temperatureRead(); // rev 2
           if (mcpFound) {
             uint8_t g;
             if (rd8(MCP_ADDR, MCP_REG_GPIO, g)) fuseRaw = g;
@@ -262,10 +341,11 @@ class BackboneMonitor : public Usermod {
         return;
       }
       if (adsFound) {
+        char buf[12]; // rev 2: fixed 2 decimals (a JSON number shows 12.00 as "12")
         JsonArray a = user.createNestedArray(F("Vin"));
-        a.add(roundf(vin * 100.0f) / 100.0f); a.add(F(" V"));
+        snprintf_P(buf, sizeof(buf), PSTR("%.2f V"), vin); a.add(buf);
         a = user.createNestedArray(F("5V rail"));
-        a.add(roundf(v5 * 100.0f) / 100.0f);  a.add(F(" V"));
+        snprintf_P(buf, sizeof(buf), PSTR("%.2f V"), v5);  a.add(buf);
       }
       if (mcpFound) {
         JsonArray a = user.createNestedArray(F("Fuses"));
@@ -273,9 +353,13 @@ class BackboneMonitor : public Usermod {
         else {
           String blown;
           for (uint8_t i = 0; i < NUM_FUSES; i++) if (fuse[i] == FuseBlown) { if (blown.length()) blown += ", "; blown += (i + 1); }
-          if (blown.length()) a.add("BLOWN: ch " + blown);
-          else a.add(F("all OK"));
+          if (blown.length()) a.add("Blown: port " + blown);
+          else a.add(F("All good"));
         }
+      }
+      { // rev 2: link to the Board Status page
+        JsonArray a = user.createNestedArray(F("Board status"));
+        a.add(F("<a href=\"/board\" target=\"_blank\">open</a>"));
       }
 
       // machine-readable copy for /json/info
@@ -334,6 +418,7 @@ class BackboneMonitor : public Usermod {
     }
 
     void appendConfigData(Print& s) override {
+      s.print(F("addInfo('")); s.print(FPSTR(_name)); s.print(F(":enabled',1,' <a href=\"/board\">Board Status page</a>');")); // rev 2
       s.print(F("addInfo('")); s.print(FPSTR(_name)); s.print(F(":readSec',1,'s');"));
       s.print(F("addInfo('")); s.print(FPSTR(_name)); s.print(F(":mqttSec',1,'s (fuse changes publish at once)');"));
       s.print(F("addInfo('")); s.print(FPSTR(_name)); s.print(F(":vinMin',1,'V (below = no pixel power)');"));

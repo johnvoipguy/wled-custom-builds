@@ -128,3 +128,6 @@ is the base env. The base env stays `17,16,18,15,3,2,1,0` for the older GPIO0 bo
 different release names, so WLED's OTA check blocks flashing one onto the other unless "skip
 validation" is ticked. GPIO21 also drives the module's onboard WS2812 (shows ch1 data). WLED main's
 S3 pin check allows GPIO21; nothing in this target reserves it.
+- `0009-settings-board-status-button.patch` - new (rev 4). Config menu "Board Status" button under
+  LED & Hardware, opens the backbone_monitor page `/board`. Hidden unless `/board.json` answers, so
+  a build without the usermod shows nothing.
