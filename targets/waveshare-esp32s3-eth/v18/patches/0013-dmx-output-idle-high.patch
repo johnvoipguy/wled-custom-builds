@@ -1,0 +1,27 @@
+diff --git a/wled00/src/dependencies/dmx/SparkFunDMX.cpp b/wled00/src/dependencies/dmx/SparkFunDMX.cpp
+index 4309a70..20116b6 100644
+--- a/wled00/src/dependencies/dmx/SparkFunDMX.cpp
++++ b/wled00/src/dependencies/dmx/SparkFunDMX.cpp
+@@ -21,6 +21,9 @@ Distributed as-is; no warranty is given.
+ 
+ #include "SparkFunDMX.h"
+ #include <HardwareSerial.h>
++#ifdef DMX_OUTPUT_IDLE_HIGH
++#include "driver/gpio.h"  // Wateefy rev8 2027-01-02: gpio_set_level()
++#endif
+ 
+ #define dmxMaxChannel  512
+ #define defaultMax 32
+@@ -140,6 +143,12 @@ void SparkFunDMX::initWrite (int chanQuant) {
+   chanSize = chanQuant + 1; //Add 1 for start code
+ 
+   DMXSerial.begin(DMXSPEED, DMXFORMAT, rxPin, txPin);
++#ifdef DMX_OUTPUT_IDLE_HIGH
++  // Wateefy rev8 2027-01-02: DMXSerial.end() hands TX back to the GPIO output register (low after reset)
++  // and digitalWrite() is a no-op on a pin that isn't GPIO type, so the line sat low (space) between
++  // frames. Set the GPIO output bit high once: after every end() the pin then idles at mark.
++  gpio_set_level((gpio_num_t)txPin, 1);
++#endif
+   if (enablePin >= 0) {
+     pinMode(enablePin, OUTPUT);
+     digitalWrite(enablePin, HIGH);
