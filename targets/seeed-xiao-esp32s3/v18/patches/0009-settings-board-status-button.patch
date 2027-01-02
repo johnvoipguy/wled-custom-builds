@@ -1,0 +1,21 @@
+diff --git a/wled00/data/settings.htm b/wled00/data/settings.htm
+index fc119f2..0c25c09 100644
+--- a/wled00/data/settings.htm
++++ b/wled00/data/settings.htm
+@@ -34,6 +34,8 @@
+ 			l.onload = () => loadResources(['style.css'], () => {
+ 				getLoc();
+ 				loadJS(getURL('/settings/s.js?p=0'), false);
++				// Board Status button only where the backbone_monitor usermod serves /board.json
++				fetch(getURL('/board.json')).then((r) => { if (r.ok) gId('boardbtn').style.display = ''; }).catch(() => {});
+ 			});
+ 			l.onerror = () => setTimeout(loadFiles, 100);
+ 			document.head.appendChild(l);
+@@ -44,6 +46,7 @@
+ <button type=submit id="b" onclick="window.location=getURL('/')">Back</button>
+ <button type="submit" onclick="window.location=getURL('/settings/wifi')">WiFi & Network</button>
+ <button type="submit" onclick="window.location=getURL('/settings/leds')">LED & Hardware</button>
++<button id="boardbtn" style="display:none;" type="submit" onclick="window.location=getURL('/board')">Board Status</button>
+ <button type="submit" onclick="window.location=getURL('/settings/pins')">Pin Info</button>
+ <button id="2dbtn" type="submit" onclick="window.location=getURL('/settings/2D')">2D Configuration</button>
+ <button type="submit" onclick="window.location=getURL('/settings/ui')">User Interface</button>

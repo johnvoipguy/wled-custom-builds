@@ -1,0 +1,13 @@
+diff --git a/wled00/data/settings_leds.htm b/wled00/data/settings_leds.htm
+index 4016a567..57c0f594 100644
+--- a/wled00/data/settings_leds.htm
++++ b/wled00/data/settings_leds.htm
+@@ -719,7 +719,7 @@ mA/LED: <select name="LAsel${s}" onchange="enLA(this,'${s}');UI();">
+ <div id="co${s}" style="display:inline">Color Order:
+ <select name="CO${s}">
+ <option value="0">GRB</option>
+-<option value="1">RGB</option>
++<option value="1" selected>RGB</option>
+ <option value="2">BRG</option>
+ <option value="3">RBG</option>
+ <option value="4">BGR</option>

@@ -1,0 +1,5 @@
+{
+  "environment": "seeed_xiao_esp32s3_v18",
+  "wled_ref": "7488add258b4209c00a8e2744d47e1dae41b5780",
+  "wled_repo": "https://github.com/wled/WLED.git"
+}

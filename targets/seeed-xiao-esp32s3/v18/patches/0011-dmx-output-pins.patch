@@ -1,0 +1,54 @@
+diff --git a/wled00/src/dependencies/dmx/SparkFunDMX.cpp b/wled00/src/dependencies/dmx/SparkFunDMX.cpp
+index 5e28944..52e2d92 100644
+--- a/wled00/src/dependencies/dmx/SparkFunDMX.cpp
++++ b/wled00/src/dependencies/dmx/SparkFunDMX.cpp
+@@ -30,9 +30,9 @@ Distributed as-is; no warranty is given.
+ #define BREAKSPEED     83333
+ #define BREAKFORMAT    SERIAL_8N1
+ 
+-static const int enablePin = -1;		// disable the enable pin because it is not needed
++static const int enablePin = DMX_OUTPUT_EN_PIN;  // Wateefy rev5 2026-12-29: was -1 (see SparkFunDMX.h)
+ static const int rxPin = -1;       // disable the receiving pin because it is not needed - softhack007: Pin=-1 means "use default" not "disable"
+-static const int txPin = 2;        // transmit DMX data over this pin (default is pin 2)
++static const int txPin = DMX_OUTPUT_TX_PIN;       // Wateefy rev5 2026-12-29: was 2 (see SparkFunDMX.h)
+ 
+ //DMX value array and size. Entry 0 will hold startbyte, so we need 512+1 elements
+ static uint8_t dmxData[dmxMaxChannel+1] = { 0 };
+diff --git a/wled00/src/dependencies/dmx/SparkFunDMX.h b/wled00/src/dependencies/dmx/SparkFunDMX.h
+index 7386115..36ca868 100644
+--- a/wled00/src/dependencies/dmx/SparkFunDMX.h
++++ b/wled00/src/dependencies/dmx/SparkFunDMX.h
+@@ -21,6 +21,14 @@ Distributed as-is; no warranty is given.
+ 
+ #define DMX_SEND_ONLY // this disables DMX sending features, and saves us two GPIO pins
+ 
++// Wateefy v18 rev5 2026-12-29: output pins can be set from the build (-D). Defaults = upstream (TX GPIO2, no enable pin).
++#ifndef DMX_OUTPUT_TX_PIN
++  #define DMX_OUTPUT_TX_PIN 2
++#endif
++#ifndef DMX_OUTPUT_EN_PIN
++  #define DMX_OUTPUT_EN_PIN -1   // RS485 DE/RE, driven HIGH (transmit) by initWrite()
++#endif
++
+ // ---- Methods ----
+ 
+ class SparkFunDMX {
+diff --git a/wled00/wled.cpp b/wled00/wled.cpp
+index 3c30ab8..fe59ad9 100644
+--- a/wled00/wled.cpp
++++ b/wled00/wled.cpp
+@@ -471,8 +471,13 @@ void WLED::setup()
+ #if defined(WLED_DEBUG) && !defined(WLED_DEBUG_HOST)
+   PinManager::allocatePin(hardwareTX, true, PinOwner::DebugOut); // TX (GPIO1 on ESP32) reserved for debug output
+ #endif
+-#ifdef WLED_ENABLE_DMX //reserve GPIO2 as hardcoded DMX pin
++#ifdef WLED_ENABLE_DMX //reserve DMX output pins (GPIO2 unless the build sets DMX_OUTPUT_TX_PIN)
++  #ifdef DMX_OUTPUT_TX_PIN // Wateefy rev5 2026-12-29: ESP32 (SparkFunDMX.h)
++  PinManager::allocatePin(DMX_OUTPUT_TX_PIN, true, PinOwner::DMX);
++  if (DMX_OUTPUT_EN_PIN >= 0) PinManager::allocatePin(DMX_OUTPUT_EN_PIN, true, PinOwner::DMX);
++  #else
+   PinManager::allocatePin(2, true, PinOwner::DMX);
++  #endif
+ #endif
+ 
+   DEBUG_PRINTF_P("heap %u\n", getFreeHeapSize());
