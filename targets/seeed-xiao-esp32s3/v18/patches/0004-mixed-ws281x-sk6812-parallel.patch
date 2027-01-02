@@ -1,0 +1,118 @@
+diff --git a/wled00/bus_manager.cpp b/wled00/bus_manager.cpp
+index c4ed5e48..b3aef65d 100644
+--- a/wled00/bus_manager.cpp
++++ b/wled00/bus_manager.cpp
+@@ -1762,6 +1762,7 @@ ColorOrderMap& BusManager::getColorOrderMap() { return _colorOrderMap; }
+ uint8_t PixelBusAllocator::_rmtChannelsAssigned = 0; // number of RMT channels assigned during allocateHardware()
+ uint8_t PixelBusAllocator::_parHwChannelsAssigned = 0; // parallel output channels assigned (I2S/LCD/SPI/PARLIO depending on chip)
+ uint8_t PixelBusAllocator::_parHwBusType = 0;
++uint32_t PixelBusAllocator::_parHwResetUs = 0; // v18 rev2 2026-12-28
+ uint8_t PixelBusAllocator::_bitBangChannelsAssigned = 0;
+ uint8_t PixelBusAllocator::_bitBangBusType = 0;
+ uint8_t PixelBusAllocator::_hardwareSPIused = 0;
+diff --git a/wled00/bus_wrapper.h b/wled00/bus_wrapper.h
+index 332fb87b..a547308d 100644
+--- a/wled00/bus_wrapper.h
++++ b/wled00/bus_wrapper.h
+@@ -273,6 +273,7 @@ class PixelBusAllocator {
+     static uint8_t _rmtChannelsAssigned;
+     static uint8_t _parHwChannelsAssigned;    // parallel output channels: I2S/LCD (ESP32/S2/S3), parallel SPI (C3), PARLIO (C6/H2/C5/P4)
+     static uint8_t _parHwBusType; // Track first parallel bus type to enforce parallel timing
++    static uint32_t _parHwResetUs; // v18 rev2 2026-12-28: longest reset of all parallel buses (mixed WS281x/SK6812)
+     static uint8_t _bitBangChannelsAssigned;
+     static uint8_t _bitBangBusType;    // Track first BitBang type to enforce parallel timing
+     static uint8_t _hardwareSPIused;   // number of hardware SPI's used, currently only one SPI output is supported. On C3, parallel SPI output takes priority
+@@ -282,6 +283,15 @@ class PixelBusAllocator {
+   public:
+ 
+   // Shared-clock drivers (parallel HW, bit-bang) lock every channel to the first bus type.
++  // v18 rev2 2026-12-28: types may share the parallel clock only if their bit timing is identical
++  // (e.g. WS281x + SK6812: 300/900/700/500 ns; only the reset/latch time differs).
++  static bool parallelTimingMatches(uint8_t typeA, uint8_t typeB) {
++    if (typeA == typeB) return true;
++    const WLEDpixelBus::LedTiming a = WLEDpixelBus::getLedTiming(typeA);
++    const WLEDpixelBus::LedTiming b = WLEDpixelBus::getLedTiming(typeB);
++    return a.t0h_ns == b.t0h_ns && a.t0l_ns == b.t0l_ns && a.t1h_ns == b.t1h_ns && a.t1l_ns == b.t1l_ns;
++  }
++
+   static uint8_t checkParallelType(uint8_t busType, uint8_t driverType) {
+     #ifndef ESP8266
+     if (driverType == BUSDRV_PARHW && _parHwBusType != 0) return _parHwBusType;
+@@ -295,6 +305,7 @@ class PixelBusAllocator {
+     _rmtChannelsAssigned = 0;
+     _parHwChannelsAssigned = 0;
+     _parHwBusType = 0; // TYPE_NONE
++    _parHwResetUs = 0;
+     _bitBangChannelsAssigned = 0;
+     _bitBangBusType = 0; // TYPE_NONE
+     _hardwareSPIused = 0;
+@@ -332,7 +343,8 @@ class PixelBusAllocator {
+       _rmtChannelsAssigned++;
+       return true;
+     }
+-    if (driverType != BUSDRV_BITBANG && _parHwChannelsAssigned < WLED_MAX_PARHW_CHANNELS) {
++    if (driverType != BUSDRV_BITBANG && _parHwChannelsAssigned < WLED_MAX_PARHW_CHANNELS
++        && (_parHwChannelsAssigned == 0 || parallelTimingMatches(_parHwBusType, busType))) { // v18 rev2: was same-type only via UI
+       // BUSDRV_PARHW maps to the chip's parallel output peripheral: I2S on ESP32/S2, LCD on S3, parallel SPI on C3, PARLIO on C6/H2/C5/P4, all use 4-step cadence
+       driverType = BUSDRV_PARHW;
+       if (_parHwChannelsAssigned == 0) {
+@@ -342,6 +354,10 @@ class PixelBusAllocator {
+         #endif
+       }
+       _parHwChannelsAssigned++;
++      // v18 rev2 2026-12-28: all buses are allocated before any is created, so by create() this
++      // holds the longest reset of every parallel bus, whichever bus comes first.
++      const uint32_t resetUs = WLEDpixelBus::getLedTiming(busType).reset_us;
++      if (resetUs > _parHwResetUs) _parHwResetUs = resetUs;
+       return true;
+     }
+     // Last resort (or explicitly requested): parallel BitBang, all channels share one timing
+@@ -439,6 +455,9 @@ static WLEDpixelBus::PixelBus* create(uint8_t busType, uint8_t* pins, uint16_t l
+     WLEDpixelBus::BusProperties wire = *properties;
+     // Caller should already have used checkParallelType(). If it did not, keep the shared clock consistent.
+     if (sharedTimingType != requestedType) wire.timing = WLEDpixelBus::getLedTiming(sharedTimingType);
++    #ifndef ESP8266
++    if (driverType == BUSDRV_PARHW && _parHwResetUs > wire.timing.reset_us) wire.timing.reset_us = _parHwResetUs; // v18 rev2: longest reset wins
++    #endif
+     if (busSpeedFactor != 100) {
+       float factor = (float)busSpeedFactor / 100.0f;
+       wire.timing = WLEDpixelBus::scaleTiming(wire.timing, factor);
+diff --git a/wled00/data/settings_leds.htm b/wled00/data/settings_leds.htm
+index cfbae40f..cb3f534d 100644
+--- a/wled00/data/settings_leds.htm
++++ b/wled00/data/settings_leds.htm
+@@ -381,12 +381,15 @@
+ 			return mem + pbfr;
+ 		}
+ 
++		// v18 rev2 2026-12-28: WS281x RGB (22) and SK6812 RGBW (30) have identical bit timing, so they may
++		// share the parallel (LCD/I2S) outputs. Firmware checks the same thing and uses the longer reset.
++		function parOk(a, b) { return a === b || ([22,30].includes(a) && [22,30].includes(b)); }
+ 		// check if bus configuration is valid
+ 		function isBCok(n, usage) {
+ 			let t = parseInt(d.Sf["LT"+n].value);
+ 			if (!isDig(t) || isD2P(t)) return true; // only digital non-2pin types need bus check
+ 			let drv = is8266() ? (is8266BB(n) ? 2 : 0) : busDrv(n); // driver preference: 0=RMT, 1=I2S, 2=BitBang
+-			if (drv==1 && usage.parHwType!==null && t!==usage.parHwType) return false; // mismatched type in parallel I2S
++			if (drv==1 && usage.parHwType!==null && !parOk(t, usage.parHwType)) return false; // mismatched type in parallel I2S (v18 rev2: parOk)
+ 			if (drv==2 && usage.bbType!==null && t!==usage.bbType) return false; // mismatched type in parallel BitBang
+ 			if (drv==0 && usage.rmtUsed > maxRMT) return false; // too many RMT buses
+ 			if (drv==1 && usage.parHwUsed > maxPARHW) return false; // too many I2S buses
+@@ -1175,7 +1178,7 @@ Swap: <select id="xw${s}" name="XW${s}">
+ 						if (firstParHwType == null) firstParHwType = curType; // set first type, first I2S bus is allowed to change to any digital type
+ 						else {
+ 							sel.querySelectorAll('option[data-type="D"]').forEach(o => {
+-								if (parseInt(o.value) !== firstParHwType) o.disabled = true;
++								if (!parOk(parseInt(o.value), firstParHwType)) o.disabled = true; // v18 rev2: parOk
+ 							});
+ 						}
+ 					}
+@@ -1193,7 +1196,7 @@ Swap: <select id="xw${s}" name="XW${s}">
+ 					else if (!is8266() && usage.rmtUsed >= maxRMT && (firstParHwType != null)) {
+ 						// there are still digital buses available, restrict digital bus options to I2S type if RMT is full (ESP32 only)
+ 						sel.querySelectorAll('option[data-type="D"]').forEach(o => {
+-							if (parseInt(o.value) !== firstParHwType) o.disabled = true;
++							if (!parOk(parseInt(o.value), firstParHwType)) o.disabled = true; // v18 rev2: parOk
+ 						});
+ 					}
+ 				}
