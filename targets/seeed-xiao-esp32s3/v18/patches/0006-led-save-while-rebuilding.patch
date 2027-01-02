@@ -1,0 +1,65 @@
+diff --git a/wled00/cfg.cpp b/wled00/cfg.cpp
+index 3443929d..943dba1c 100644
+--- a/wled00/cfg.cpp
++++ b/wled00/cfg.cpp
+@@ -228,7 +228,9 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
+ 
+   DEBUG_PRINTF_P("Heap before buses: %d\n", getFreeHeapSize());
+   JsonArray ins = hw_led["ins"];
+-  if (!ins.isNull()) {
++  // v18 rev2 2026-12-28: a JSON config post (web task) while a rebuild is pending/running must not
++  // append to busConfigs either (same double-apply / concurrent-access issue as the LED page).
++  if (!ins.isNull() && (fromFS || !doInitBusses)) {
+     int s = 0;  // bus iterator
+     for (JsonObject elm : ins) {
+       if (s >= WLED_MAX_BUSSES) break; // only counts physical buses
+diff --git a/wled00/set.cpp b/wled00/set.cpp
+index 05de02dc..e2e2a9e3 100644
+--- a/wled00/set.cpp
++++ b/wled00/set.cpp
+@@ -212,7 +212,12 @@ void handleSettingsSet(AsyncWebServerRequest *request, byte subPage)
+     strip.setTargetFps(request->arg(F("FR")).toInt());
+ 
+     bool busesChanged = false;
+-    for (int s = 0; s < 36; s++) { // theoretical limit is 36 : "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
++    // v18 rev2 2026-12-28: double-Save fix. While a rebuild is pending or running (doInitBusses is
++    // now cleared only after finalizeInit() is done, see wled.cpp), loop() owns busConfigs: don't
++    // append a second set of outputs, and don't touch the vector while finalizeInit() reads it.
++    const bool rebuildPending = doInitBusses;
++    if (rebuildPending) DEBUG_PRINTLN(F("LED save ignored for outputs: previous save still being applied"));
++    for (int s = 0; s < 36 && !rebuildPending; s++) { // theoretical limit is 36 : "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+       int offset = s < 10 ? '0' : 'A' - 10;
+       char lp[4] = "L0"; lp[2] = offset+s; lp[3] = 0; //ascii 0-9 //strip data pin
+       char lc[4] = "LC"; lc[2] = offset+s; lc[3] = 0; //strip length
+@@ -487,7 +492,7 @@ void handleSettingsSet(AsyncWebServerRequest *request, byte subPage)
+ 
+     DEBUG_PRINTF_P(PSTR("DBG LED save done: busesChanged=%d busConfigs=%u -> doInitBusses=%d\n"),
+                    (int)busesChanged, (unsigned)busConfigs.size(), (int)busesChanged);
+-    doInitBusses = busesChanged;
++    if (busesChanged) { __sync_synchronize(); doInitBusses = true; } // v18 rev2: was "= busesChanged", which could cancel a pending rebuild
+   } break;
+ 
+   //UI
+diff --git a/wled00/wled.cpp b/wled00/wled.cpp
+index 2db9e62a..3c30ab8c 100644
+--- a/wled00/wled.cpp
++++ b/wled00/wled.cpp
+@@ -240,7 +240,8 @@ void WLED::loop()
+   //LED settings have been saved, re-init busses
+   //This code block causes severe FPS drop on ESP32 with the original "if (busConfigs[0] != nullptr)" conditional. Investigate!
+   if (doInitBusses) {
+-    doInitBusses = false;
++    // v18 rev2 2026-12-28: doInitBusses is cleared at the END of this block (was the start), so a
++    // second LED-page Save arriving while finalizeInit() runs sees it still set and is ignored.
+     DEBUG_PRINTLN("Re-init busses.");
+     DEBUG_PRINTF_P(PSTR("DBG loop: entering finalizeInit, busConfigs=%u\n"), (unsigned)busConfigs.size());
+     bool aligned = strip.checkSegmentAlignment(); //see if old segments match old bus(ses)
+@@ -249,6 +250,8 @@ void WLED::loop()
+     else strip.fixInvalidSegments();
+     BusManager::setBrightness16(scaledBri16(bri<<8)); // fix re-initialised bus' brightness #4005 and #4824
+     configNeedsWrite = true;
++    __sync_synchronize(); // busConfigs.clear() in finalizeInit() must be visible before the web task may write again
++    doInitBusses = false;
+   }
+   if (loadLedmap >= 0) {
+     strip.deserializeMap(loadLedmap);

@@ -1,0 +1,20 @@
+diff --git a/wled00/cfg.cpp b/wled00/cfg.cpp
+index 943dba1c..41f87539 100644
+--- a/wled00/cfg.cpp
++++ b/wled00/cfg.cpp
+@@ -191,8 +191,13 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
+   CJSON(cctICused, hw_led["ic"]);
+   uint8_t cctBlending = hw_led["cb"] | Bus::getCCTBlend();
+   Bus::setCCTBlend(cctBlending);
+-  unsigned targetFPS = hw_led["fps"] | WLED_FPS;
+-  strip.setTargetFps(targetFPS); //unlimited if 0, default 42 FPS
++  // v18 rev3 2026-12-28: build-selectable default "Target refresh rate" for configs with no saved value
++  // (fresh boards). Kept separate from WLED_FPS, which also sets FRAMETIME_FIXED used by effect timing.
++  #ifndef WLED_DEFAULT_TARGET_FPS
++    #define WLED_DEFAULT_TARGET_FPS WLED_FPS
++  #endif
++  unsigned targetFPS = hw_led["fps"] | WLED_DEFAULT_TARGET_FPS;
++  strip.setTargetFps(targetFPS); //unlimited if 0, default 42 FPS (WLED_DEFAULT_TARGET_FPS on this build)
+ 
+   #ifndef WLED_DISABLE_2D
+   // 2D Matrix Settings

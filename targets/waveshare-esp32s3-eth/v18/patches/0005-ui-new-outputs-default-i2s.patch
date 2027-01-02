@@ -1,0 +1,13 @@
+diff --git a/wled00/data/settings_leds.htm b/wled00/data/settings_leds.htm
+index cb3f534d..4016a567 100644
+--- a/wled00/data/settings_leds.htm
++++ b/wled00/data/settings_leds.htm
+@@ -739,7 +739,7 @@ mA/LED: <select name="LAsel${s}" onchange="enLA(this,'${s}');UI();">
+ <div id="drvsel${s}" style="display:none">
+ Driver: <select name="LD${s}" onchange="UI()">
+ <option value="0">RMT</option>
+-<option value="1">I2S</option>
++<option value="1" selected>I2S</option>
+ <option value="2">BitBang</option>
+ </select>
+ </div>

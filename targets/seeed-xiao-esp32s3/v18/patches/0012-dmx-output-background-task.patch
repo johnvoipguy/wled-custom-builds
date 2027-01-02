@@ -1,0 +1,93 @@
+diff --git a/wled00/dmx_output.cpp b/wled00/dmx_output.cpp
+index fde58a1..e82f000 100644
+--- a/wled00/dmx_output.cpp
++++ b/wled00/dmx_output.cpp
+@@ -16,6 +16,13 @@ void handleDMXOutput()
+ {
+   // don't act, when in DMX Proxy mode
+   if (e131ProxyUniverse != 0) return;
++#ifdef DMX_OUTPUT_BACKGROUND
++  // Wateefy rev6 2026-12-29: update() no longer blocks, so this would run every loop pass.
++  // The task sends a frame every ~24 ms; refill no faster than that.
++  static unsigned long lastFill = 0;
++  if (millis() - lastFill < 20) return;
++  lastFill = millis();
++#endif
+ 
+   uint8_t brightness = strip.getBrightness();
+ 
+diff --git a/wled00/src/dependencies/dmx/SparkFunDMX.cpp b/wled00/src/dependencies/dmx/SparkFunDMX.cpp
+index 52e2d92..4309a70 100644
+--- a/wled00/src/dependencies/dmx/SparkFunDMX.cpp
++++ b/wled00/src/dependencies/dmx/SparkFunDMX.cpp
+@@ -99,6 +99,36 @@ void SparkFunDMX::initRead(int chanQuant) {
+ }
+ #endif
+ 
++// Wateefy rev6 2026-12-29: frame send moved out of update() (body unchanged) so a background task can call it.
++// Blocks ~23 ms: break, then 513 bytes at 250k.
++static void sendFrame() {
++    //Send DMX break
++    digitalWrite(txPin, HIGH);
++    DMXSerial.begin(BREAKSPEED, BREAKFORMAT, rxPin, txPin);//Begin the Serial port
++    DMXSerial.write(0);
++    DMXSerial.flush();
++    delay(1);
++    DMXSerial.end();
++    
++    //Send DMX data
++    DMXSerial.begin(DMXSPEED, DMXFORMAT, rxPin, txPin);//Begin the Serial port
++    DMXSerial.write(dmxData, chanSize);
++    DMXSerial.flush();
++    DMXSerial.end();//clear our DMX array, end the Hardware Serial port
++}
++
++#ifdef DMX_OUTPUT_BACKGROUND
++// Wateefy rev6 2026-12-29: send frames back to back from a core-0 task, so the main loop and the
++// E1.31/Art-Net proxy path (network task) never wait on the UART. write() only fills dmxData.
++static TaskHandle_t dmxTask = nullptr;
++static void dmxSendTask(void*) {
++  for (;;) {
++    sendFrame();
++    vTaskDelay(1);  // gap between frames, lets other core-0 tasks run
++  }
++}
++#endif
++
+ // Set up the DMX-Protocol
+ void SparkFunDMX::initWrite (int chanQuant) {
+ 
+@@ -114,6 +144,9 @@ void SparkFunDMX::initWrite (int chanQuant) {
+     pinMode(enablePin, OUTPUT);
+     digitalWrite(enablePin, HIGH);
+   }
++#ifdef DMX_OUTPUT_BACKGROUND
++  if (!dmxTask) xTaskCreatePinnedToCore(dmxSendTask, "DMX_OUT", 4096, nullptr, 1, &dmxTask, 0);  // Wateefy rev6
++#endif
+ }
+ 
+ #if !defined(DMX_SEND_ONLY)
+@@ -139,19 +172,10 @@ void SparkFunDMX::write(int Channel, uint8_t value) {
+ void SparkFunDMX::update() {
+   if (_READWRITE == _WRITE)
+   {
+-    //Send DMX break
+-    digitalWrite(txPin, HIGH);
+-    DMXSerial.begin(BREAKSPEED, BREAKFORMAT, rxPin, txPin);//Begin the Serial port
+-    DMXSerial.write(0);
+-    DMXSerial.flush();
+-    delay(1);
+-    DMXSerial.end();
+-    
+-    //Send DMX data
+-    DMXSerial.begin(DMXSPEED, DMXFORMAT, rxPin, txPin);//Begin the Serial port
+-    DMXSerial.write(dmxData, chanSize);
+-    DMXSerial.flush();
+-    DMXSerial.end();//clear our DMX array, end the Hardware Serial port
++#ifdef DMX_OUTPUT_BACKGROUND
++    if (dmxTask) return;  // Wateefy rev6 2026-12-29: the background task sends the frames
++#endif
++    sendFrame();
+   }
+ #if !defined(DMX_SEND_ONLY)
+   else if (_READWRITE == _READ)//In a perfect world, this function ends serial communication upon packet completion and attaches RX to a CHANGE interrupt so the start code can be read again

@@ -1,0 +1,4 @@
+{
+  "name": "backbone_monitor",
+  "build": { "libArchive": false }
+}
