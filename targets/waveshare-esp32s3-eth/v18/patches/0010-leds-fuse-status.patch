@@ -1,0 +1,48 @@
+diff --git a/wled00/data/settings_leds.htm b/wled00/data/settings_leds.htm
+index 57c0f59..cbb4ff3 100644
+--- a/wled00/data/settings_leds.htm
++++ b/wled00/data/settings_leds.htm
+@@ -105,6 +105,7 @@
+ 
+ 		async function S() {
+ 			getLoc();
++			bbPoll(); setInterval(bbPoll, 5000); // backbone_monitor fuse status (Wateefy)
+ 			if (loc) d.Sf.action = getURL('/settings/leds');
+ 			if(localStorage.getItem('ASc')==='true') d.Sf.AS.checked=true;
+ 			// Fetch JSON resources strictly sequentially to avoid exhausting ESP8266 low-heap request limits (503)
+@@ -397,6 +398,19 @@
+ 			return true;
+ 		}
+ 
++		// backbone_monitor (Wateefy): show "Fuse status" under each output whose GPIO is one of the board's ports
++		var bbF = null;
++		function bbPoll() { fetch(getURL('/board.json')).then((r) => r.ok ? r.json() : null).then((j) => { if (j && j.mcp) { bbF = j; fuseUI(); } }).catch(() => {}); }
++		function fuseUI() {
++			if (!bbF) return;
++			for (let i = 0; i < gEBCN("iST").length; i++) {
++				let s = chrID(i), e = gId("fz"+s), p = parseInt(d.Sf["L0"+s]?.value), k = bbF.gpio.indexOf(p);
++				if (!e) continue;
++				if (k < 0 || isNaN(p) || !gT(parseInt(d.Sf["LT"+s]?.value)) || !isDig(parseInt(d.Sf["LT"+s].value))) { e.innerHTML = ""; continue; }
++				let f = bbF.fuse[k], t = f=="ok" ? "Good" : f=="blown" ? "Blown" : f=="nopower" ? "No power" : "Unknown";
++				e.innerHTML = `Fuse status: <span style="color:${f=="ok"?"#3c3":f=="blown"?"#f44":"#888"}">${t}</span> (Port ${k+1})<br>`;
++			}
++		}
+ 		function UI(change=false)
+ 		{
+ 			let gRGBW = false, memu = 0;
+@@ -615,6 +629,7 @@
+ 			updateTypeDropdowns(); // update type dropdowns to disable unavailable digital/analog types (I2S/RMT bus count may have changed due to memory usage change)
+ 			// enforce parallel-output bus speed selector rules (only first parallel bus editable; I2S/LCD/SPI and BitBang buses all share one timing)
+ 			syncParallelBusSpeedSelectors();
++			fuseUI(); // backbone_monitor (Wateefy)
+ 
+ 			// Show channel usage warning
+ 			let chanuse = gId('chanuse');
+@@ -704,6 +719,7 @@
+ 				var cn = `<div class="iST" style="background: #111; border-radius: 20px;padding: 12px;margin: 12px">
+ ${i+1}:
+ <select name="LT${s}" onchange="let t=parseInt(this.value);if(d.Sf['CBen${s}']?.checked){if(canCst(t))presetCustomDefaults('${s}',t);else d.Sf['CBen${s}'].checked=false;}UI(true)"></select><br>
++<span id="fz${s}"></span>
+ <div id="abl${s}">
+ mA/LED: <select name="LAsel${s}" onchange="enLA(this,'${s}');UI();">
+ <option value="55" selected>55mA (typ. 5V WS281x)</option>

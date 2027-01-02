@@ -69,6 +69,8 @@ that code. v17's bounded `removeAll()` wait is kept.
 
 - `waveshare_esp32s3_eth_v5` - release build.
 - `waveshare_esp32s3_eth_v5_apbridge` - AP-bridge variant (separate firmware).
+- `waveshare_esp32s3_eth_v5_v1b_dmx` - V1b + DMX output, stock blocking send (release name NODE-BACKBONE-V1B-DMX-STOCK), see 0011.
+- `waveshare_esp32s3_eth_v5_v1b_dmx_bg` - same + background DMX send (NODE-BACKBONE-V1B-DMX-BG), see 0012.
 - `waveshare_esp32s3_eth_v5_debug` - debug twin: same code, `WLED_DEBUG` on, LTO off. Flash this
   one if the release build won't boot, and send the serial log; keep the matching `.elf` to decode.
 - `flash_mode=qio` / `custom_merge_flash_mode=dio` are inherited from v17 unchanged. That split is
@@ -111,3 +113,39 @@ Same list every round, all items, in order. Record build name + result per item.
   (13 ms gate, ~76 fps max). Boards with a saved 42 (e.g. upgraded from v17) need it set to 75 by hand.
   80+ shows WLED's "High FPS Mode is experimental" warning. Without PUSH the 16 ms gate stays.
 - **Network**: 8 x 540 RGB at 60fps is ~6.3 Mbit/s of DDP (estimate); bench item 6b covers it.
+
+## rev 4 (2026-12-28): backbone_monitor usermod
+
+`usermods/backbone_monitor/` (see its readme). Onboard ADS1115 (Vin, 5V) + MCP23008 (8 fuse
+inputs) on SDA 48 / SCL 47 via `Wire1`. Addresses, dividers and fuse mapping are from the Node
+Backbone V1b schematic rev 5 (2026-08-20, Drive copy). That schematic uses GPIO21 for channel 1
+(no GPIO0), i.e. the production layout, not the GPIO0 test boards. The bus has no external
+pull-ups, so it runs at 100 kHz on the S3's internal pull-ups.
+
+## rev 4 (2026-12-28): V1b env
+
+`waveshare_esp32s3_eth_v5_v1b`: Node Backbone V1b (the fabbed GPIO21 board, John confirmed
+2026-12-28). `DATA_PINS=21,17,16,18,15,3,2,1`, release name `NODE-BACKBONE-V1B`. Everything else
+is the base env. The base env stays `17,16,18,15,3,2,1,0` for the older GPIO0 boards. The two have
+different release names, so WLED's OTA check blocks flashing one onto the other unless "skip
+validation" is ticked. GPIO21 also drives the module's onboard WS2812 (shows ch1 data). WLED main's
+S3 pin check allows GPIO21; nothing in this target reserves it.
+- `0009-settings-board-status-button.patch` - new (rev 4). Config menu "Board Status" button under
+  LED & Hardware, opens the backbone_monitor page `/board`. Hidden unless `/board.json` answers, so
+  a build without the usermod shows nothing.
+- `0010-leds-fuse-status.patch` - new (rev 4). LED & Hardware page: under each digital output's type,
+  "Fuse status: Good / Blown (Port N)" for the board port whose GPIO matches the output's GPIO
+  (follows GPIO edits; polls `/board.json` every 5 s). Nothing shown for other GPIOs, non-digital
+  types, or builds without the usermod.
+- `0011-dmx-output-pins.patch` - new (rev 5, 2026-12-29). WLED's DMX output (SparkFunDMX) hardcodes
+  TX = GPIO2 and no enable pin. Now `DMX_OUTPUT_TX_PIN` / `DMX_OUTPUT_EN_PIN` build flags (defaults 2 / -1
+  = upstream), used by `SparkFunDMX.cpp` and the pin reservation in `wled.cpp`. Only builds with
+  `WLED_ENABLE_DMX` see it. Env `waveshare_esp32s3_eth_v5_v1b_dmx` = V1b + DMX out on TX 45 / EN 46.
+  Upstream behaviour kept: output runs every loop pass and blocks ~23 ms (break + 513 bytes at 250k),
+  so LED frame rate tops out near 40 fps in that bin. DMX input + RDM responder (esp_dmx) is in every
+  v18 build; set RX 42 / TX 45 / EN 46 on the Sync page of the plain V1b bin to test it.
+- `0012-dmx-output-background-task.patch` - new (rev 6, 2026-12-29). `DMX_OUTPUT_BACKGROUND`: a core-0
+  task (prio 1) sends DMX frames back to back; `SparkFunDMX::update()` returns at once, so neither the
+  main loop (`handleDMXOutput()`) nor the E1.31/Art-Net proxy path in `e131.cpp` (network task) waits
+  ~23 ms on the UART. Frame send code unchanged, moved to `sendFrame()`. `handleDMXOutput()` refills
+  at most every 20 ms. Only env `..._v1b_dmx_bg` sets it.

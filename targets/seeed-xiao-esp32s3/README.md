@@ -33,3 +33,4 @@ See: [targets/seeed-xiao-esp32s3/v16/assets/legacy/README.md](v16/assets/legacy/
 - Shared config source: [targets/seeed-xiao-esp32s3/shared](shared)
 - v15 notes: [targets/seeed-xiao-esp32s3/v15/notes.md](v15/notes.md)
 - v16 notes: [targets/seeed-xiao-esp32s3/v16/notes.md](v16/notes.md)
+- v18 notes (NODE Mini V1b, not hardware-tested): [targets/seeed-xiao-esp32s3/v18/notes.md](v18/notes.md)
