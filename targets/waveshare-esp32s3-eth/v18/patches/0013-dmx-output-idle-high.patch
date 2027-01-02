@@ -1,27 +1,41 @@
 diff --git a/wled00/src/dependencies/dmx/SparkFunDMX.cpp b/wled00/src/dependencies/dmx/SparkFunDMX.cpp
-index 4309a70..20116b6 100644
+index 4309a70..7f52618 100644
 --- a/wled00/src/dependencies/dmx/SparkFunDMX.cpp
 +++ b/wled00/src/dependencies/dmx/SparkFunDMX.cpp
-@@ -21,6 +21,9 @@ Distributed as-is; no warranty is given.
+@@ -99,6 +99,17 @@ void SparkFunDMX::initRead(int chanQuant) {
+ }
+ #endif
  
- #include "SparkFunDMX.h"
- #include <HardwareSerial.h>
 +#ifdef DMX_OUTPUT_IDLE_HIGH
-+#include "driver/gpio.h"  // Wateefy rev8 2027-01-02: gpio_set_level()
++// Wateefy rev8 2027-01-02: DMXSerial.end() -> uart_driver_delete() turns TX output off (pin floats,
++// GPIO45 weak pull-down), and digitalWrite() is a no-op on a pin that isn't GPIO type. Drive TX high
++// as GPIO after every end(), so the line idles at mark between the break and the data and between
++// frames. The next begin() hands the pin back to the UART (idle high too), so no glitch.
++// gpio_set_level() first: it writes the output bit even before the pin is GPIO type, so pinMode()
++// turns the output on already high (no low blip).
++#include "driver/gpio.h"
++#define DMX_HOLD_MARK() do { gpio_set_level((gpio_num_t)txPin, 1); pinMode(txPin, OUTPUT); digitalWrite(txPin, HIGH); } while (0)
 +#endif
- 
- #define dmxMaxChannel  512
- #define defaultMax 32
-@@ -140,6 +143,12 @@ void SparkFunDMX::initWrite (int chanQuant) {
-   chanSize = chanQuant + 1; //Add 1 for start code
- 
-   DMXSerial.begin(DMXSPEED, DMXFORMAT, rxPin, txPin);
++
+ // Wateefy rev6 2026-12-29: frame send moved out of update() (body unchanged) so a background task can call it.
+ // Blocks ~23 ms: break, then 513 bytes at 250k.
+ static void sendFrame() {
+@@ -109,12 +120,18 @@ static void sendFrame() {
+     DMXSerial.flush();
+     delay(1);
+     DMXSerial.end();
 +#ifdef DMX_OUTPUT_IDLE_HIGH
-+  // Wateefy rev8 2027-01-02: DMXSerial.end() hands TX back to the GPIO output register (low after reset)
-+  // and digitalWrite() is a no-op on a pin that isn't GPIO type, so the line sat low (space) between
-+  // frames. Set the GPIO output bit high once: after every end() the pin then idles at mark.
-+  gpio_set_level((gpio_num_t)txPin, 1);
++    DMX_HOLD_MARK();
 +#endif
-   if (enablePin >= 0) {
-     pinMode(enablePin, OUTPUT);
-     digitalWrite(enablePin, HIGH);
+     
+     //Send DMX data
+     DMXSerial.begin(DMXSPEED, DMXFORMAT, rxPin, txPin);//Begin the Serial port
+     DMXSerial.write(dmxData, chanSize);
+     DMXSerial.flush();
+     DMXSerial.end();//clear our DMX array, end the Hardware Serial port
++#ifdef DMX_OUTPUT_IDLE_HIGH
++    DMX_HOLD_MARK();
++#endif
+ }
+ 
+ #ifdef DMX_OUTPUT_BACKGROUND
