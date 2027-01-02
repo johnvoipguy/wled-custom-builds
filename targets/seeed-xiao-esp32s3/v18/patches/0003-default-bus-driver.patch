@@ -1,0 +1,39 @@
+diff --git a/wled00/bus_config.h b/wled00/bus_config.h
+index 1d7e6259..74c4cc01 100644
+--- a/wled00/bus_config.h
++++ b/wled00/bus_config.h
+@@ -51,6 +51,12 @@ enum BusDriverType : uint8_t {
+   BUSDRV_BITBANG = 2, // parallel bit-bang GPIO (ESP32 only)
+ };
+ 
++// v18 rev1 2026-12-28: default driver for buses with no saved "drv" (fresh boards, factory defaults).
++// Upstream default is RMT; a build can set -D WLED_DEFAULT_BUS_DRIVER=1 to prefer parallel (I2S/LCD).
++#ifndef WLED_DEFAULT_BUS_DRIVER
++  #define WLED_DEFAULT_BUS_DRIVER BUSDRV_RMT
++#endif
++
+ // Transient bus configuration, filled by JSON/HTTP parsing and consumed by the
+ // Bus constructors (busConfigs vector is cleared after finalizeInit).
+ struct BusConfig {
+@@ -65,7 +71,7 @@ struct BusConfig {
+   WLEDpixelBus::BusProperties properties; // resolved from type+colorOrder, or user override when properties.custom
+   uint8_t  autoWhite  = RGBW_MODE_MANUAL_ONLY;
+   // driver & electrical
+-  uint8_t  driverType      = BUSDRV_RMT;
++  uint8_t  driverType      = WLED_DEFAULT_BUS_DRIVER; // v18 rev1 2026-12-28: build-selectable default (was BUSDRV_RMT)
+   uint8_t  busSpeedFactor  = 100;  // percent (100 = default timings)
+   uint8_t  milliAmpsPerLed = LED_MILLIAMPS_DEFAULT;
+   uint16_t milliAmpsMax    = ABL_MILLIAMPS_DEFAULT;
+diff --git a/wled00/cfg.cpp b/wled00/cfg.cpp
+index 928fdbaf..3443929d 100644
+--- a/wled00/cfg.cpp
++++ b/wled00/cfg.cpp
+@@ -258,7 +258,7 @@ bool deserializeConfig(JsonObject doc, bool fromFS) {
+         maPerLed = 0;
+         maMax = 0;
+       }
+-      uint8_t driverType = elm["drv"] | 0; // 0=RMT (default), 1=parallel HW (I2S/LCD/SPI/PARLIO, chip-dependent) note: polybus may override this if driver is not available
++      uint8_t driverType = elm["drv"] | WLED_DEFAULT_BUS_DRIVER; // v18 rev1 2026-12-28: was | 0. 0=RMT (default), 1=parallel HW (I2S/LCD/SPI/PARLIO, chip-dependent) note: polybus may override this if driver is not available
+ 
+       String host = elm["text"] | String();
+       uint8_t bsf = (uint8_t)(elm["bsf"] | 100);
