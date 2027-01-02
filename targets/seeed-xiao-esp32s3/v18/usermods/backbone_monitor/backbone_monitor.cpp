@@ -1,4 +1,4 @@
-// backbone_monitor.cpp - rev 4, 2026-12-28 19:45 PT
+// backbone_monitor.cpp - rev 4, 2026-12-28 19:45 PT (Mini copy: + BBMON_PORT_PINS, 2027-01-02)
 // rev 4: Board Status styled like WLED's Config menu (520px centered column, #333 pill rows, 9vh
 //        height): one row per port, label left, Good/Blown right; firmware/uptime/temp/network
 //        rows smaller and quieter in a #222 box (WLED .sec look).
@@ -217,7 +217,9 @@ class BackboneMonitor : public Usermod {
 
     // rev 2: data for the Board Status page
     void buildBoardJson(JsonObject o) {
-#ifdef DATA_PINS
+#if defined(BBMON_PORT_PINS) // Mini v18 rev2 2027-01-02: board port GPIOs when DATA_PINS lists fewer
+      static const int8_t gpio[NUM_FUSES] = { BBMON_PORT_PINS };
+#elif defined(DATA_PINS)
       static const int8_t gpio[NUM_FUSES] = { DATA_PINS };
 #else
       static const int8_t gpio[NUM_FUSES] = { -1, -1, -1, -1, -1, -1, -1, -1 };

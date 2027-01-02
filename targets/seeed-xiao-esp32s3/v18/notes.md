@@ -1,6 +1,6 @@
 # Seeed XIAO ESP32-S3 (NODE Mini V1b) - v18 notes
 
-rev 1, 2027-01-02. **Not hardware-tested. Not compiled locally** (PR CI builds the default env).
+rev 2, 2027-01-02. **Not hardware-tested. Not compiled locally** (PR CI builds the default env).
 No Mini V1b board on the bench yet.
 
 ## What this is
@@ -8,6 +8,8 @@ No Mini V1b board on the bench yet.
 The Backbone v18 code base on the Mini: WLED `main` at `7488add` (same `build.json` sha),
 patches `0001`-`0012` and `usermods/backbone_monitor` copied verbatim from
 `targets/waveshare-esp32s3-eth/v18` at `585f601`. Keep the two copies in sync when either changes.
+One deliberate difference (rev 2): the Mini's `backbone_monitor` copy takes `BBMON_PORT_PINS`
+(the 8 board port GPIOs for Board Status / fuse status), because the default `DATA_PINS` lists only 6.
 What each patch does: see `targets/waveshare-esp32s3-eth/v18/notes.md`.
 
 0001 (W5500) and 0002 (AP bridge) apply but their code is behind `WLED_USE_W5500` / `WLED_AP_BRIDGE`,
@@ -15,6 +17,9 @@ which this target doesn't set. The rest of 0001 (volatile `doInitBusses`, bounde
 bounded `removeAll()`) applies to the Mini too, and 0006 won't apply without it.
 
 ## Builds
+
+Factory default outputs (rev 2, John 2027-01-02): ports 1-6 (GPIO1-6). Ports 7/8 (GPIO7/8) are left
+unconfigured; the quick start covers adding them. A board with a saved config keeps its outputs.
 
 | Env | Release name | Adds |
 |---|---|---|
